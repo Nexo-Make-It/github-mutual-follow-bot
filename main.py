@@ -46,7 +46,19 @@ def follow(username):
         timeout=30
     )
     response.raise_for_status()
-    print(f"FOLLOWED: {username}")
+
+    check = requests.get(
+        f"{API}/user/following/{username}",
+        headers=HEADERS,
+        timeout=30
+    )
+
+    if check.status_code == 204:
+        print(f"CONFIRMED FOLLOW: {username}")
+        return True
+
+    print(f"FOLLOW NOT VERIFIED: {username}")
+    return False
 
 
 def unfollow(username):
@@ -56,79 +68,109 @@ def unfollow(username):
         timeout=30
     )
     response.raise_for_status()
-    print(f"UNFOLLOWED: {username}")
+
+    check = requests.get(
+        f"{API}/user/following/{username}",
+        headers=HEADERS,
+        timeout=30
+    )
+
+    if check.status_code == 404:
+        print(f"CONFIRMED UNFOLLOW: {username}")
+        return True
+
+    print(f"UNFOLLOW NOT VERIFIED: {username}")
+    return False
 
 
 def load_state():
     if not STATE_FILE.exists():
-        return {
-            "initialized": False,
-            "followers": [],
-            "following": []
-        }
+        raise FileNotFoundError(
+            "Existing state.json is missing. "
+            "Refusing to initialize a new baseline automatically."
+        )
 
     with STATE_FILE.open("r", encoding="utf-8") as file:
-        return json.load(file)
+        state = json.load(file)
+
+    required = {"initialized", "followers", "following", "bot_followed"}
+
+    if not required.issubset(state):
+        raise ValueError("Invalid state.json. Migration required.")
+
+    return state
 
 
-def save_state(followers, following):
+def save_state(followers, following, bot_followed):
     state = {
         "initialized": True,
         "followers": sorted(followers),
-        "following": sorted(following)
+        "following": sorted(following),
+        "bot_followed": sorted(bot_followed)
     }
 
-    with STATE_FILE.open("w", encoding="utf-8") as file:
+    temp_file = STATE_FILE.with_suffix(".tmp")
+
+    with temp_file.open("w", encoding="utf-8") as file:
         json.dump(state, file, indent=2)
 
+    temp_file.replace(STATE_FILE)
     print("State successfully saved.")
 
 
 def main():
     print("GitHub Mutual Follow Bot Started")
 
+    user = requests.get(
+        f"{API}/user",
+        headers=HEADERS,
+        timeout=30
+    )
+    user.raise_for_status()
+    print("Authenticated account:", user.json()["login"])
+
     old_state = load_state()
+
+    old_bot_followed = set(old_state["bot_followed"])
 
     followers = get_users("/user/followers")
     following = get_users("/user/following")
 
+    # Follow only new followers.
     to_follow = followers - following
 
-    # Only remove accounts that were previously mutual.
-    previous_mutual = (
-        set(old_state["followers"]) &
-        set(old_state["following"])
-    )
-
-    if old_state["initialized"]:
-        to_unfollow = (
-            previous_mutual - followers
-        ) & following
-    else:
-        to_unfollow = set()
+    # Unfollow only accounts previously followed by this bot.
+    to_unfollow = (old_bot_followed - followers) & following
 
     print("\n========== REPORT ==========")
     print("Followers:", len(followers))
     print("Following:", len(following))
-    print("To follow:", len(to_follow))
-    print("Confirmed unfollowers:", len(to_unfollow))
+    print("New accounts to follow:", len(to_follow))
+    print("Bot-managed unfollows:", len(to_unfollow))
+    print("Previously bot-followed:", len(old_bot_followed))
 
-    if not old_state["initialized"]:
-        print("\nFirst run: establishing tracking baseline.")
-        print("Existing non-mutual accounts will be preserved.")
+    bot_followed = old_bot_followed.copy()
 
     for username in sorted(to_follow):
-        follow(username)
+        if follow(username):
+            bot_followed.add(username)
 
     for username in sorted(to_unfollow):
-        unfollow(username)
+        if unfollow(username):
+            bot_followed.discard(username)
 
-    # Save the expected post-sync following list.
-    updated_following = (following | to_follow) - to_unfollow
+    # Never save an assumed following list.
+    updated_following = get_users("/user/following")
 
-    save_state(followers, updated_following)
+    # Remove ownership records for accounts no longer followed.
+    bot_followed.intersection_update(updated_following)
 
-    print("\nSynchronization completed!")
+    save_state(followers, updated_following, bot_followed)
+
+    print("\n========== FINAL REPORT ==========")
+    print("Actual following:", len(updated_following))
+    print("Bot-managed accounts:", len(bot_followed))
+    print("Synchronization completed!")
 
 
 if __name__ == "__main__":
