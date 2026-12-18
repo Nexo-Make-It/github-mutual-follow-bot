@@ -1,6 +1,5 @@
 {
   "initialized": true,
-  "bot_followed": [],
   "followers": [
     "9autam-chavda",
     "Ali-hey-0",
@@ -78,12 +77,12 @@
     "rishichalla02",
     "sghr-sdqi",
     "shahidazam2020-oss",
-    "sixty-66",
     "standardgalactic",
     "success00029",
     "sungeer",
     "temptypo",
     "vishvgiri-gosai",
     "vitor1914"
-  ]
+  ],
+  "bot_followed": []
 }
