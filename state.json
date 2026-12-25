@@ -19,6 +19,7 @@
     "ambrose-cpu",
     "ancaferro",
     "arielshakaramiro",
+    "aza-ali",
     "bmxv",
     "chiissuu",
     "coffetobug",
@@ -60,6 +61,7 @@
     "ambrose-cpu",
     "ancaferro",
     "arielshakaramiro",
+    "aza-ali",
     "bmxv",
     "chiissuu",
     "coffetobug",
@@ -82,5 +84,7 @@
     "vishvgiri-gosai",
     "vitor1914"
   ],
-  "bot_followed": []
+  "bot_followed": [
+    "aza-ali"
+  ]
 }
